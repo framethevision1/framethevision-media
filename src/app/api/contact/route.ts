@@ -1,4 +1,3 @@
-const destination = "framethevision1@gmail.com";
 const maxBytes = 32768;
 
 function rejected(status: number) {
@@ -42,33 +41,6 @@ export async function POST(request: Request) {
   const fields = await readFields(request).catch(() => null);
   if (!fields) return rejected(400);
 
-  try {
-    const response = await fetch("https://formsubmit.co/ajax/" + destination, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        Referer: "https://framethevision.media/contact",
-      },
-      body: JSON.stringify({
-        ...fields,
-        _subject: "Frame The Vision | New website inquiry",
-        _template: "table",
-      }),
-      signal: AbortSignal.timeout(14000),
-      redirect: "error",
-    });
-    if (!response.ok) { console.warn("Contact provider HTTP status", response.status); return rejected(502); }
-    const result = await response.json();
-    // HTTP 200 can also be an activation request or a provider error.
-    if ((result?.success !== true && result?.success !== "true") ||
-        /activat|confirm your|verif|captcha|spam|error|failed/i.test(String(result.message))) {
-      console.warn("Contact submission not accepted", /activat/i.test(String(result.message)) ? "activation required" : "provider rejected");
-      return rejected(502);
-    }
-    return Response.json({accepted:true});
-  } catch (error) {
-    console.warn("Contact provider unavailable", error instanceof Error ? error.name : "unknown");
-    return rejected(502);
-  }
+  // Only return validated, allowlisted fields for the browser to send.
+  return Response.json({fields}, {headers: {"Cache-Control": "no-store"}});
 }

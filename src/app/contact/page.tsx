@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { deliverContact } from "../../lib/contact";
 import Image from "next/image";
 import Link from "next/link";
 import { Mail, Phone, MapPin, Clock, Send, ArrowRight } from "lucide-react";
@@ -30,7 +31,7 @@ export default function ContactPage() {
         return;
       }
       const result = await response.json();
-      setStatus(response.ok && result.accepted === true ? "sent" : "failed");
+      setStatus(response.ok && result.fields && await deliverContact(result.fields) ? "sent" : "failed");
     } catch {
       setStatus("failed");
     } finally {
