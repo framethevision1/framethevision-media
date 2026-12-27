@@ -1,16 +1,41 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Mail, Phone, MapPin, Clock, Send, ArrowRight } from "lucide-react";
 
 export default function ContactPage() {
-  const [submitted, setSubmitted] = useState(false);
+  const [status, setStatus] = useState<"ready" | "sending" | "sent" | "invalid" | "failed">("ready");
+  const pending = useRef(false);
+  const [fallback, setFallback] = useState("");
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setSubmitted(true);
+    if (pending.current) return;
+    const data = Object.fromEntries(new FormData(e.currentTarget));
+    const body = [data.message, "", data.name, data.phone, data.email].join("\n");
+    setFallback("mailto:framethevision1@gmail.com?subject=Website%20inquiry&body=" + encodeURIComponent(body));
+    pending.current = true;
+    setStatus("sending");
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        signal: AbortSignal.timeout(18000),
+      });
+      if (response.status === 400) {
+        setStatus("invalid");
+        return;
+      }
+      const result = await response.json();
+      setStatus(response.ok && result.accepted === true ? "sent" : "failed");
+    } catch {
+      setStatus("failed");
+    } finally {
+      pending.current = false;
+    }
   }
 
   return (
@@ -101,10 +126,10 @@ export default function ContactPage() {
             </p>
           </div>
 
-          {submitted ? (
-            <div className="rounded-2xl bg-green-50 border border-green-200 p-12 text-center">
+          {status === "sent" ? (
+            <div role="status" className="rounded-2xl bg-green-50 border border-green-200 p-12 text-center">
               <p className="text-2xl font-bold text-green-800">
-                Message Sent!
+                Thanks for getting in touch!
               </p>
               <p className="mt-3 text-green-700">
                 We&apos;ll get back to you within 24 hours.
@@ -117,13 +142,17 @@ export default function ContactPage() {
               </Link>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form method="post" action="/api/contact" onSubmit={handleSubmit}
+              onChange={() => { if (!pending.current) setStatus("ready"); }}
+              aria-busy={status === "sending"} className="space-y-6">
+              <input type="text" name="website" tabIndex={-1} autoComplete="off" hidden aria-hidden="true" />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-brown mb-2">
+                  <label htmlFor="contact-name" className="block text-sm font-medium text-brown mb-2">
                     Name
                   </label>
                   <input
+                    id="contact-name" name="name" maxLength={100} readOnly={status === "sending"}
                     type="text"
                     required
                     className="w-full rounded-xl border border-cream-dark px-4 py-3.5 text-brown focus:border-gold focus:ring-1 focus:ring-gold outline-none transition-colors"
@@ -131,10 +160,11 @@ export default function ContactPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-brown mb-2">
+                  <label htmlFor="contact-phone" className="block text-sm font-medium text-brown mb-2">
                     Phone
                   </label>
                   <input
+                    id="contact-phone" name="phone" maxLength={35} readOnly={status === "sending"}
                     type="tel"
                     required
                     className="w-full rounded-xl border border-cream-dark px-4 py-3.5 text-brown focus:border-gold focus:ring-1 focus:ring-gold outline-none transition-colors"
@@ -143,10 +173,11 @@ export default function ContactPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-brown mb-2">
+                <label htmlFor="contact-email" className="block text-sm font-medium text-brown mb-2">
                   Email
                 </label>
                 <input
+                  id="contact-email" name="email" maxLength={254} readOnly={status === "sending"}
                   type="email"
                   required
                   className="w-full rounded-xl border border-cream-dark px-4 py-3.5 text-brown focus:border-gold focus:ring-1 focus:ring-gold outline-none transition-colors"
@@ -154,22 +185,33 @@ export default function ContactPage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-brown mb-2">
+                <label htmlFor="contact-message" className="block text-sm font-medium text-brown mb-2">
                   Message
                 </label>
                 <textarea
+                  id="contact-message" name="message" maxLength={4000} readOnly={status === "sending"}
                   rows={5}
                   required
                   className="w-full rounded-xl border border-cream-dark px-4 py-3.5 text-brown focus:border-gold focus:ring-1 focus:ring-gold outline-none transition-colors resize-none"
                   placeholder="How can we help?"
                 />
               </div>
+              {status === "invalid" && (
+                <p role="alert" className="text-brown">Please check your name, phone number, email address and message. Include at least seven digits in your phone number.</p>
+              )}
+              {status === "failed" && (
+                <div role="alert" className="rounded-xl border border-gold p-5 text-brown">
+                  We couldn&apos;t confirm your message was sent. Your details are still here.
+                  Try again or <a className="underline font-semibold" href={fallback}>open your email app</a> and send your message to framethevision1@gmail.com.
+                  You can also <a className="underline" href="tel:+17606462321">call (760) 646-2321</a>.
+                </div>
+              )}
               <div className="text-center pt-2">
                 <button
-                  type="submit"
+                  type="submit" disabled={status === "sending"}
                   className="inline-flex items-center justify-center rounded-full bg-gold px-10 py-4 text-base font-semibold text-white hover:bg-gold-dark transition-colors"
                 >
-                  Send Message
+                  {status === "sending" ? "Sending…" : "Send Message"}
                   <Send className="ml-2 w-5 h-5" />
                 </button>
               </div>
